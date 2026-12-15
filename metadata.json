@@ -1,0 +1,6 @@
+{
+  "name": "BRUNO GAGNANT",
+  "description": "Application professionnelle de pronostics football, analyses tactiques, actualités sportives et stratégies gagnantes sur Android et ordinateur.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

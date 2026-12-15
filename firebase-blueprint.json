@@ -1,0 +1,344 @@
+{
+  "entities": {
+    "UserProfileRecord": {
+      "title": "UserProfileRecord",
+      "description": "Compte membre ou administrateur BRUNO GAGNANT associé à son identifiant Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant unique Firebase Auth de l'utilisateur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse e-mail vérifiée de l'utilisateur (PII protégée).",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nom complet affiché dans l'espace membre.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "Numéro WhatsApp ou Mobile Money optionnel (PII protégée).",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[+0-9\\s\\-()]{6,32}$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Rôle applicatif strictement contrôlé par les règles Firestore.",
+          "enum": ["user", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur immuable de création du compte."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": ["uid", "email", "fullName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRegistryEntry": {
+      "title": "AdminRegistryEntry",
+      "description": "Registre immuable identifiant l'administrateur officiel de BRUNO GAGNANT.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth de l'administrateur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse e-mail officielle de l'administrateur.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur immuable de création."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "VipPaymentRequestRecord": {
+      "title": "VipPaymentRequestRecord",
+      "description": "Demande manuelle de paiement Mobile Money soumise par un membre et validée ou refusée exclusivement par l'administrateur.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identifiant unique de la demande de paiement.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Auth du membre demandeur (immuable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse e-mail du membre demandeur (immuable).",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "planId": {
+          "type": "string",
+          "description": "Formule VIP demandée.",
+          "enum": ["vip1", "vip2", "vip3", "vip4"]
+        },
+        "amountFcfa": {
+          "type": "integer",
+          "description": "Montant officiel en FCFA correspondant strictement à la formule.",
+          "enum": [2000, 3000, 5000, 30000]
+        },
+        "whatsappContact": {
+          "type": "string",
+          "description": "Numéro WhatsApp / Mobile Money transmis par le membre.",
+          "minLength": 6,
+          "maxLength": 40
+        },
+        "paymentReference": {
+          "type": "string",
+          "description": "Référence de transaction Mobile Money déclarée.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "userNote": {
+          "type": "string",
+          "description": "Commentaire optionnel du membre.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "status": {
+          "type": "string",
+          "description": "État de traitement (pending à la création, verrouillé après approved/rejected).",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Note de validation ou de refus rédigée par l'administrateur.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "UID de l'administrateur ayant statué.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de la décision administrative."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur immuable de soumission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "userEmail",
+        "planId",
+        "amountFcfa",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VipSubscriptionRecord": {
+      "title": "VipSubscriptionRecord",
+      "description": "Abonnement VIP actif, expiré ou révoqué d'un membre, modifiable exclusivement par l'administrateur.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Auth du membre abonné (identique à l'ID du document).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planId": {
+          "type": "string",
+          "description": "Palier VIP actif ou dernier palier accordé.",
+          "enum": ["vip1", "vip2", "vip3", "vip4"]
+        },
+        "priceFcfa": {
+          "type": "integer",
+          "description": "Tarif officiel en FCFA correspondant strictement au palier.",
+          "enum": [2000, 3000, 5000, 30000]
+        },
+        "status": {
+          "type": "string",
+          "description": "Statut de l'abonnement VIP.",
+          "enum": ["active", "expired", "revoked"]
+        },
+        "activatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date serveur d'activation de l'abonnement."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date d'expiration de l'abonnement (30 jours après activation)."
+        },
+        "approvedBy": {
+          "type": "string",
+          "description": "UID de l'administrateur ayant validé ou modifié l'abonnement.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "paymentRequestId": {
+          "type": "string",
+          "description": "Identifiant de la demande de paiement approuvée associée.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur immuable de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": [
+        "userId",
+        "planId",
+        "priceFcfa",
+        "status",
+        "activatedAt",
+        "expiresAt",
+        "approvedBy",
+        "paymentRequestId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecurityAuditLogRecord": {
+      "title": "SecurityAuditLogRecord",
+      "description": "Entrée immuable du journal de sécurité (lecture réservée à l'administrateur, aucune modification ni suppression).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identifiant unique de l'événement d'audit.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Type d'événement de sécurité enregistré.",
+          "enum": [
+            "auth_login_success",
+            "auth_logout",
+            "payment_request_submitted",
+            "payment_approved",
+            "payment_rejected",
+            "subscription_revoked",
+            "admin_action"
+          ]
+        },
+        "actorUserId": {
+          "type": "string",
+          "description": "UID Firebase Auth de l'auteur de l'action.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Identifiant optionnel de la ressource concernée.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "outcome": {
+          "type": "string",
+          "description": "Résultat de l'action journalisée.",
+          "enum": ["ok", "blocked"]
+        },
+        "details": {
+          "type": "string",
+          "description": "Description synthétique sans donnée sensible.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur immuable de l'événement."
+        }
+      },
+      "required": ["id", "eventType", "actorUserId", "outcome", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfileRecord"
+      },
+      "description": "Profils des membres et de l'administrateur, isolés par propriétaire (PII protégée)."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRegistryEntry"
+      },
+      "description": "Registre de confiance immuable de l'administrateur officiel BRUNO GAGNANT."
+    },
+    "/vip_payment_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/VipPaymentRequestRecord"
+      },
+      "description": "Demandes de paiement Mobile Money en attente, approuvées ou refusées."
+    },
+    "/vip_subscriptions/{userId}": {
+      "schema": {
+        "$ref": "#/entities/VipSubscriptionRecord"
+      },
+      "description": "Statut d'abonnement VIP (VIP 1 à VIP 4) de chaque membre, contrôlé exclusivement par l'administrateur."
+    },
+    "/security_audit_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/SecurityAuditLogRecord"
+      },
+      "description": "Journal de sécurité immuable en ajout seul, consultable uniquement par l'administrateur."
+    }
+  }
+}

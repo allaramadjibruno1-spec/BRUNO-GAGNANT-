@@ -1,0 +1,416 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // DEFAULT DENY CATCH-ALL (Pillar 1)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL AUTHENTICATION & AUTHORIZATION HELPERS
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasAuthEmail() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 5 &&
+        request.auth.token.email.size() <= 160;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'allaramadjibruno1@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVE & DOMAIN VALIDATORS (Pillar 2 & Pillar 3)
+    // =========================================================================
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 160 &&
+        email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidPhone(phone) {
+      return phone is string &&
+        phone.size() >= 6 &&
+        phone.size() <= 32 &&
+        phone.matches('^[+0-9\\s\\-()]{6,32}$');
+    }
+
+    function isValidPlanAndPrice(planId, amount) {
+      return (planId == 'vip1' && amount == 2000) ||
+        (planId == 'vip2' && amount == 3000) ||
+        (planId == 'vip3' && amount == 5000) ||
+        (planId == 'vip4' && amount == 30000);
+    }
+
+    // =========================================================================
+    // ENTITY SCHEMA VALIDATORS (NO existing() / NO diff() — create/update safe)
+    // =========================================================================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'phone', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'uid', 'email', 'fullName', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        data.fullName is string &&
+        data.fullName.size() >= 2 &&
+        data.fullName.size() <= 100 &&
+        (!('phone' in data) || isValidPhone(data.phone)) &&
+        data.role in ['user', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRegistry(data, adminUid) {
+      return data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.uid == adminUid &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPaymentRequest(data, requestId) {
+      return data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'planId', 'amountFcfa',
+          'whatsappContact', 'paymentReference', 'userNote',
+          'status', 'adminNote', 'reviewedBy', 'reviewedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'userId', 'userEmail', 'planId', 'amountFcfa',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == requestId &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isValidEmail(data.userEmail) &&
+        data.planId in ['vip1', 'vip2', 'vip3', 'vip4'] &&
+        data.amountFcfa is int &&
+        isValidPlanAndPrice(data.planId, data.amountFcfa) &&
+        (!('whatsappContact' in data) || (
+          data.whatsappContact is string &&
+          data.whatsappContact.size() >= 6 &&
+          data.whatsappContact.size() <= 40
+        )) &&
+        (!('paymentReference' in data) || (
+          data.paymentReference is string &&
+          data.paymentReference.size() >= 1 &&
+          data.paymentReference.size() <= 80
+        )) &&
+        (!('userNote' in data) || (
+          data.userNote is string &&
+          data.userNote.size() >= 1 &&
+          data.userNote.size() <= 240
+        )) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('adminNote' in data) || (
+          data.adminNote is string &&
+          data.adminNote.size() >= 1 &&
+          data.adminNote.size() <= 240
+        )) &&
+        (!('reviewedBy' in data) || isValidId(data.reviewedBy)) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVipSubscription(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'planId', 'priceFcfa', 'status',
+          'activatedAt', 'expiresAt', 'approvedBy',
+          'paymentRequestId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'userId', 'planId', 'priceFcfa', 'status',
+          'activatedAt', 'expiresAt', 'approvedBy',
+          'paymentRequestId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == userId &&
+        isValidId(data.userId) &&
+        data.planId in ['vip1', 'vip2', 'vip3', 'vip4'] &&
+        data.priceFcfa is int &&
+        isValidPlanAndPrice(data.planId, data.priceFcfa) &&
+        data.status in ['active', 'expired', 'revoked'] &&
+        data.activatedAt is timestamp &&
+        data.expiresAt is timestamp &&
+        data.expiresAt > data.activatedAt &&
+        data.expiresAt <= data.activatedAt + duration.value(31, 'd') &&
+        isValidId(data.approvedBy) &&
+        isValidId(data.paymentRequestId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasOnly([
+          'id', 'eventType', 'actorUserId', 'targetId',
+          'outcome', 'details', 'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'eventType', 'actorUserId', 'outcome', 'details', 'createdAt'
+        ]) &&
+        data.id == logId &&
+        isValidId(data.id) &&
+        data.eventType in [
+          'auth_login_success',
+          'auth_logout',
+          'payment_request_submitted',
+          'payment_approved',
+          'payment_rejected',
+          'subscription_revoked',
+          'admin_action'
+        ] &&
+        isValidId(data.actorUserId) &&
+        (!('targetId' in data) || (
+          data.targetId is string &&
+          data.targetId.size() >= 1 &&
+          data.targetId.size() <= 128
+        )) &&
+        data.outcome in ['ok', 'blocked'] &&
+        data.details is string &&
+        data.details.size() >= 1 &&
+        data.details.size() <= 240 &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. /users/{userId} — Isolated PII profiles, strict anti-escalation
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        hasAuthEmail() &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().role == 'user' ||
+          (incoming().role == 'admin' && isBootstrappedAdmin())
+        );
+
+      allow update: if (isOwner(userId) || isAdmin()) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'phone', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2. /admins/{adminUid} — Immutable official admin registry
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isBootstrappedAdmin() &&
+        isOwner(adminUid) &&
+        isValidId(adminUid) &&
+        isValidAdminRegistry(incoming(), adminUid) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 3. /vip_payment_requests/{requestId} — Manual Mobile Money workflow
+    // =========================================================================
+    match /vip_payment_requests/{requestId} {
+      allow get: if isSignedIn() && (
+        (resource != null && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        hasAuthEmail() &&
+        isValidPaymentRequest(incoming(), requestId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().userEmail == request.auth.token.email &&
+        incoming().status == 'pending' &&
+        !('adminNote' in incoming()) &&
+        !('reviewedBy' in incoming()) &&
+        !('reviewedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(requestId) &&
+        isValidPaymentRequest(incoming(), requestId) &&
+        existing().status == 'pending' &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().userEmail == existing().userEmail &&
+        incoming().planId == existing().planId &&
+        incoming().amountFcfa == existing().amountFcfa &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().reviewedBy == request.auth.uid &&
+        incoming().reviewedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'reviewedBy', 'reviewedAt', 'updatedAt'
+        ]) &&
+        (
+          incoming().status == 'rejected' ||
+          (
+            incoming().status == 'approved' &&
+            existsAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)) &&
+            getAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)).data.userId == existing().userId &&
+            getAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)).data.planId == existing().planId &&
+            getAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)).data.priceFcfa == existing().amountFcfa &&
+            getAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)).data.status == 'active' &&
+            getAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)).data.paymentRequestId == requestId &&
+            getAfter(/databases/$(database)/documents/vip_subscriptions/$(existing().userId)).data.approvedBy == request.auth.uid
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 4. /vip_subscriptions/{userId} — Admin-only VIP entitlements
+    // =========================================================================
+    match /vip_subscriptions/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(userId) &&
+        isValidVipSubscription(incoming(), userId) &&
+        incoming().status == 'active' &&
+        incoming().approvedBy == request.auth.uid &&
+        incoming().activatedAt == request.time &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)) &&
+        getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.userId == userId &&
+        getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.planId == incoming().planId &&
+        getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.amountFcfa == incoming().priceFcfa &&
+        getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.status == 'approved' &&
+        getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.reviewedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(userId) &&
+        isValidVipSubscription(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().approvedBy == request.auth.uid &&
+        (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'planId', 'priceFcfa', 'status', 'activatedAt', 'expiresAt',
+              'approvedBy', 'paymentRequestId', 'updatedAt'
+            ]) &&
+            incoming().status == 'active' &&
+            incoming().activatedAt == request.time &&
+            incoming().paymentRequestId != existing().paymentRequestId &&
+            existsAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)) &&
+            getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.userId == userId &&
+            getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.planId == incoming().planId &&
+            getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.amountFcfa == incoming().priceFcfa &&
+            getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.status == 'approved' &&
+            getAfter(/databases/$(database)/documents/vip_payment_requests/$(incoming().paymentRequestId)).data.reviewedAt == request.time
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'approvedBy', 'updatedAt'
+            ]) &&
+            existing().status == 'active' &&
+            incoming().status in ['revoked', 'expired']
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 5. /security_audit_logs/{logId} — Append-only immutable security journal
+    // =========================================================================
+    match /security_audit_logs/{logId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming(), logId) &&
+        incoming().actorUserId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          (
+            incoming().outcome == 'ok' &&
+            incoming().eventType in [
+              'auth_login_success',
+              'auth_logout',
+              'payment_request_submitted'
+            ]
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

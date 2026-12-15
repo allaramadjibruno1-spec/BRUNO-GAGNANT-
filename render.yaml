@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: bruno-gagnant
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/football/status
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: AUTH_STORAGE_MODE
+        value: firebase
